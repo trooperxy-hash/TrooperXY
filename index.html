@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prüfungsrechner EBT</title>
+<style>
+/* VOICE work: Prüfungsrechner für Azubis, sachlich, schnell zu bedienen
+   IDEA der IHK-Ergebnisbescheid: eine Zeile pro Prüfungsbereich, Schwellen 30 und 50 als feste Linien
+   PICTURE das Live-Ergebnis groß: Gesamtpunkte oder benötigte Punkte im Arbeitsauftrag, Balken, Bestehensregeln
+   COLOUR Kobalt-Titelstreifen, weiß, schwarz, blasse Zonen; grün/rot nur für bestanden/nicht bestanden
+   TYPE Systemschriften, keine externen Dateien
+   LAYOUT Laptop: Eingaben links, Ergebnis rechts sticky; Handy: Titel, schmale Ergebnisleiste, Eingaben, Ergebnis */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1a,#e8ecff);--co:#1240e0;--coT:light-dark(#1240e0,#7d98ff);--zone:light-dark(#eef2ff,#131a33);--line:light-dark(#c9d3f5,#2a3358);--mute:light-dark(#47507a,#a6afd4);--ok:light-dark(#0a7d4f,#3fd08f);--bad:light-dark(#c8212b,#ff7070);--warn:light-dark(#9a5600,#ffb75a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:system-ui,"Segoe UI",sans-serif;letter-spacing:-.02em}
+.strip{background:var(--co);color:#fff;padding:22px max(5vw,16px)}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:15px;color:#dfe6ff}
+.brand b{color:#fff;font-family:system-ui,"Segoe UI",sans-serif;font-size:17px}
+.mono{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:#fff;color:#1240e0;font:700 15px system-ui,"Segoe UI",sans-serif;letter-spacing:-.04em}
+.credit{display:block;margin-top:8px;font-weight:600;color:var(--ink)}
+.strip h1{margin:0;font-size:clamp(30px,4.4vw,46px);line-height:1.05}
+.strip p{margin:6px 0 0;max-width:70ch;color:#dfe6ff}
+.wrap{max-width:1240px;margin:0 auto;padding:24px max(5vw,16px) 48px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.panel{background:var(--zone);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+.panel h2{margin:0 0 4px;font-size:21px;line-height:1.2}
+.panel .w{color:var(--mute);font-size:14px;margin:0 0 10px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:10px;align-items:center;padding:6px 0}
+label{font-weight:600;font-size:15px}
+label small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+input[type=number],select{font:16px system-ui,"Segoe UI",sans-serif;width:100%;height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);text-align:right}
+select{text-align:left}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--coT);outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.segb{font:600 15px system-ui,"Segoe UI",sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.segb[aria-pressed=true]{background:var(--co);border-color:var(--co);color:#fff}
+.btn{font:600 15px system-ui,"Segoe UI",sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--coT)}
+.hint{font-size:14px;color:var(--mute);margin:4px 0 0}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600}
+.chk input{width:22px;height:22px;accent-color:var(--co)}
+.res{position:sticky;top:16px;border:2px solid var(--ink);border-radius:12px;padding:20px;background:var(--bg)}
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 18px;border-bottom:1px solid var(--line);padding-bottom:14px}
+.big{font-size:clamp(56px,8vw,84px);line-height:.95;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.big span{font-size:20px;color:var(--mute);font-weight:600;letter-spacing:0}
+.note{font-size:15px;color:var(--mute);max-width:32ch}
+.verdict{font:700 20px system-ui,"Segoe UI",sans-serif;padding:8px 14px;border-radius:8px;color:#fff;background:var(--mute);white-space:nowrap}
+.verdict.ok{background:var(--ok)}.verdict.no{background:var(--bad)}.verdict.open{background:var(--co)}
+:root[data-theme=dark] .verdict.ok,:root[data-theme=dark] .verdict.no{color:#0a0d18}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .verdict.ok,:root:not([data-theme=light]) .verdict.no{color:#0a0d18}}
+.bars{margin:14px 0 6px}
+.bar{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 4.2em;gap:10px;align-items:center;padding:5px 0;font-size:14px}
+.bar b{font-weight:600}.bar .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.track{position:relative;height:16px;background:var(--zone);border-radius:3px}
+.fill{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--co);transition:width .35s}
+.fill.w{background:var(--warn)}.fill.b{background:var(--bad)}
+.tick{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.55}
+.scale{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 4.2em;gap:10px;font-size:13px;color:var(--mute)}
+.scale div{position:relative;height:18px}.scale i{position:absolute;transform:translateX(-50%);font-style:normal}
+.sep{border-top:1px dashed var(--line);margin:4px 0}
+ul.rules{list-style:none;margin:12px 0;padding:0}
+ul.rules li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;padding:5px 0;font-size:15px}
+ul.rules li::before{content:"✓";font-weight:700;color:var(--ok)}
+ul.rules li.no::before{content:"✗";color:var(--bad)}
+ul.rules li.pend::before{content:"–";color:var(--mute)}
+.ausgl{border:2px solid var(--warn);border-radius:8px;padding:10px 14px;margin:12px 0 4px;font-size:15px}
+.ausgl b:first-child{display:block;color:var(--warn);font-family:system-ui,"Segoe UI",sans-serif;font-size:17px}
+.ausgl.no{border-color:var(--bad)}.ausgl.no b:first-child{color:var(--bad)}
+.res .chk{margin-top:12px}
+.mep{background:var(--zone);border-radius:8px;padding:12px 14px;font-size:15px}
+.mep h3{margin:0 0 4px;font-size:16px}
+.mep p{margin:4px 0}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.foot{grid-column:1/-1;font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:14px;margin:0}
+.foot a{color:var(--coT)}
+#mini{display:none}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.res{position:static}#mini{display:flex;position:sticky;top:0;z-index:5;justify-content:space-between;gap:10px;align-items:center;padding:10px max(5vw,16px);background:var(--bg);border-bottom:2px solid var(--ink);font:700 18px system-ui,"Segoe UI",sans-serif}}
+@media(max-width:600px){.bar,.scale{grid-template-columns:minmax(0,7.2em) minmax(0,1fr) 3.8em}}
+@media(prefers-reduced-motion:reduce){.fill{transition:none}}
+</style>
+</head>
+<body>
+<header class="strip">
+  <div class="brand"><span class="mono" aria-hidden="true">XY</span><span>Ein Rechner von <b>TrooperXY</b></span></div>
+  <h1>Prüfungsrechner Elektroniker/-in für Betriebstechnik</h1>
+</header>
+<div id="mini"><span id="miniP">–</span><span id="miniV">–</span></div>
+<main class="wrap">
+<section aria-label="Eingaben">
+  <div class="panel">
+    <h2>Teil 1</h2>
+    <p class="w">Zählt 40 % zum Gesamtergebnis</p>
+    <div class="seg" role="group" aria-label="Eingabe Teil 1">
+      <button type="button" class="segb" id="t1m-parts" aria-pressed="true">Praxis + Theorie</button>
+      <button type="button" class="segb" id="t1m-total" aria-pressed="false">Nur Gesamtpunkte</button>
+    </div>
+    <div id="t1-parts">
+      <div class="row"><label for="t1p">Arbeitsaufgabe (Praxis)<small>inkl. situativer Gesprächsphasen · 50 % von Teil 1</small></label><input id="t1p" type="number" autocomplete="off" min="0" max="100" step="1" inputmode="numeric" aria-label="Punkte bzw. Prozent Praxis"></div>
+      <div class="row"><label for="t1t">Schriftliche Aufgabenstellungen (Theorie)<small>Teil A + B · 50 % von Teil 1</small></label><input id="t1t" type="number" autocomplete="off" min="0" max="100" step="1" inputmode="numeric" aria-label="Punkte bzw. Prozent Theorie"></div>
+      <p class="hint" id="t1calc">Punkte bzw. Prozent 0–100 eintragen.</p>
+    </div>
+    <div id="t1-total" hidden>
+      <div class="row"><label for="t1">Teil 1 gesamt<small>Punkte bzw. Prozent 0–100</small></label><input id="t1" type="number" autocomplete="off" min="0" max="100" step="1" inputmode="numeric"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Teil 2 · Arbeitsauftrag</h2>
+    <p class="w">Zählt 50 % von Teil 2 · braucht mindestens 50 Punkte</p>
+    <div class="row"><label for="aa">Arbeitsauftrag<small>Eine Punktzahl, egal ob Variante 1 oder 2.</small></label><input id="aa" type="number" autocomplete="off" min="0" max="100" step="1" inputmode="numeric"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Teil 2 · Schriftlich</h2>
+    <p class="w">Zwei Bereiche mindestens 50, keiner unter 30, zusammen mindestens 50</p>
+    <div class="row"><label for="se">Systementwurf<small>20 % von Teil 2</small></label><input id="se" type="number" autocomplete="off" min="0" max="100" step="1" inputmode="numeric"></div>
+    <div class="row"><label for="fsa">Funktions- und Systemanalyse<small>20 % von Teil 2</small></label><input id="fsa" type="number" autocomplete="off" min="0" max="100" step="1" inputmode="numeric"></div>
+    <div class="row"><label for="wiso">Wirtschafts- und Sozialkunde<small>10 % von Teil 2</small></label><input id="wiso" type="number" autocomplete="off" min="0" max="100" step="1" inputmode="numeric"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Mündliche Ergänzungsprüfung</h2>
+    <p class="w">Möglich in schriftlichen Bereichen unter 50 Punkten, wenn sie für das Bestehen den Ausschlag geben kann – auch in mehreren Bereichen. Schriftlich zählt doppelt, mündlich einfach.</p>
+    <div class="row"><label for="m_se">Systementwurf<small>Punkte mündlich, leer = keine</small></label><input id="m_se" type="number" autocomplete="off" min="0" max="100" step="1" inputmode="numeric"></div>
+    <div class="row"><label for="m_fsa">Funktions- und Systemanalyse<small>Punkte mündlich, leer = keine</small></label><input id="m_fsa" type="number" autocomplete="off" min="0" max="100" step="1" inputmode="numeric"></div>
+    <div class="row"><label for="m_wiso">Wirtschafts- und Sozialkunde<small>Punkte mündlich, leer = keine</small></label><input id="m_wiso" type="number" autocomplete="off" min="0" max="100" step="1" inputmode="numeric"></div>
+    <p id="mepMsg" class="hint" style="white-space:pre-line"></p>
+  </div>
+</section>
+
+<section class="res" aria-live="polite" aria-label="Ergebnis">
+  <div class="head">
+    <div><div class="big" id="ges">–<span> Punkte</span></div><div class="note" id="note">Gesamtergebnis Teil 1 + Teil 2</div></div>
+    <div class="verdict" id="verdict">Werte fehlen</div>
+  </div>
+  <div class="bars" id="bars"></div>
+  <div class="ausgl" id="ausgl" hidden></div>
+  <ul class="rules" id="rules"></ul>
+  <div class="ausgl no" id="warn" hidden></div>
+  <div class="mep" id="mepBox"></div>
+  <label class="chk"><input id="rnd" type="checkbox" checked> Rundung auf ganze Punkte</label>
+  <p class="hint" style="margin:0">Rundet mündliche, schriftliche, Teil-2- und Gesamtergebnisse kaufmännisch. Die Verordnung regelt die Rundung nicht, deine IHK kann anders runden. Aus: exakt ohne Rundung.</p>
+  <div class="tools">
+    <button class="btn" id="copy" type="button">Ergebnis kopieren</button>
+    <button class="btn" id="demo" type="button">Beispiel laden</button>
+    <button class="btn" id="clear" type="button">Alles leeren</button>
+  </div>
+</section>
+
+<p class="foot">Der Rechner startet immer leer; mit „Beispiel laden“ siehst du einen Beispielfall. Grundlage: § 27 der Verordnung über die Berufsausbildung in den industriellen Elektroberufen (die Bestehensregeln gelten auch für EAT und EGS). Teil 1 zählt 40 % (Arbeitsaufgabe und schriftliche Aufgabenstellungen je 50 %, laut IHK-Prüfungsübersicht EBT Herbst 2026), Teil 2 60 %; in Teil 2 zählen Arbeitsauftrag 50 %, Systementwurf und Funktions- und Systemanalyse je 20 %, WiSo 10 %. Notenschlüssel: 92–100 sehr gut, 81–91 gut, 67–80 befriedigend, 50–66 ausreichend, 30–49 mangelhaft, 0–29 ungenügend. Mit Rundung wird auf ganze Punkte gerundet; wie genau deine IHK rundet, kann abweichen – bei Grenzfällen zählt ihr Ergebnis. Einzelpunkte zum Fachgespräch kannst du nach dem Abschlussbescheid per Antrag auf Einsicht bei deiner IHK ansehen.
+<span class="credit">Prüfungsrechner EBT · erstellt von TrooperXY · privates, kostenloses Angebot, kein Angebot der IHK · ohne Gewähr</span>
+<a href="datenschutz.html">Datenschutz</a> · <a href="https://www.gesetze-im-internet.de/indelausbv_2007/__27.html">§ 27 IndElAusbV</a> · <a href="https://www.ihk.de/limburg/bildung/ihk-pruefungen/pruefungstermine-und-ablauf/elektroniker-betriebstechnik-5297750">IHK Limburg: EBT</a></p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEYS=["se","fsa","wiso"];
+const IDS=["t1","t1p","t1t","aa","se","fsa","wiso","m_se","m_fsa","m_wiso"];
+const DEMO={t1:"",t1p:"70",t1t:"58",aa:"",se:"52",fsa:"46",wiso:"70",m_se:"",m_fsa:"",m_wiso:""};
+const NAMES={se:"Systementwurf",fsa:"Funktions- und Systemanalyse",wiso:"Wirtschafts- und Sozialkunde"};
+const fmt=x=>isFinite(x)?x.toLocaleString("de-DE",{maximumFractionDigits:1}):"–";
+const num=id=>{const s=String($(id).value).trim().replace(",",".");if(s==="")return NaN;const n=+s;return isNaN(n)?NaN:Math.min(100,Math.max(0,n))};
+const grade=p=>p>=92?"1 · sehr gut":p>=81?"2 · gut":p>=67?"3 · befriedigend":p>=50?"4 · ausreichend":p>=30?"5 · mangelhaft":"6 · ungenügend";
+let RND=true,t1mode="parts";
+function setT1(m){t1mode=m;$("t1m-parts").setAttribute("aria-pressed",m==="parts");$("t1m-total").setAttribute("aria-pressed",m==="total");$("t1-parts").hidden=m!=="parts";$("t1-total").hidden=m!=="total";update()}
+const R=x=>RND?Math.round(x+1e-9):Math.round(x*1e9)/1e9;
+const schrOf=v=>R(.4*v.se+.4*v.fsa+.2*v.wiso);
+function written(v){const w=[v.se,v.fsa,v.wiso];return [["Schriftliche Bereiche zusammen mindestens 50 Punkte",schrOf(v)>=50],["Mindestens zwei schriftliche Bereiche mit 50 oder mehr",w.filter(x=>x>=50).length>=2],["Kein schriftlicher Bereich unter 30 (ungenügend)",Math.min(...w)>=30]]}
+function evaluate(v){
+  const schr=schrOf(v),t2=R(.5*v.aa+.5*schr),ges=R(.4*v.t1+.6*t2);
+  const rules=[["Gesamtergebnis Teil 1 + 2 mindestens 50 Punkte",ges>=50],["Arbeitsauftrag mindestens 50 Punkte",v.aa>=50],...written(v)];
+  return {schr,t2,ges,rules,pass:rules.every(r=>r[1])};
+}
+// kleinste Punktzahl im Arbeitsauftrag, mit der alles bestanden ist (null = unmöglich)
+function needAA(v){if(!written(v).every(r=>r[1]))return null;const st=RND?10:1;for(let i=500;i<=1000;i+=st){if(evaluate({...v,aa:i/10}).pass)return i/10}return null}
+const mepVal=(s,m)=>R((2*s+m)/3);
+// Plan für die Ergänzungsprüfung auf Basis der Werte ohne mündliche Prüfung
+function mepPlan(base){
+  if(!["t1","se","fsa","wiso"].every(k=>isFinite(base[k])))return {state:"missing"};
+  const aaKnown=isFinite(base.aa);
+  const passes=t=>aaKnown?evaluate(t).pass:written(t).every(r=>r[1])&&needAA(t)!==null;
+  if(passes(base))return {state:"pass",aaKnown};
+  if(aaKnown&&base.aa<50)return {state:"aa",aaKnown};
+  const low=KEYS.filter(k=>base[k]<50);
+  if(!low.length)return {state:"none",aaKnown};
+  const minM=set=>{for(let m=0;m<=100;m++){const t={...base};set.forEach(k=>t[k]=mepVal(base[k],m));if(passes(t))return m}return null};
+  const sets=[];for(let i=1;i<1<<low.length;i++)sets.push(low.filter((_,j)=>i>>j&1));
+  sets.sort((a,b)=>a.length-b.length);
+  const found=[];for(const s of sets){if(found.length&&s.length>found[0][0].length)break;const m=minM(s);if(m!==null)found.push([s,m])}
+  return found.length?{state:"ok",aaKnown,found,n:found[0][0].length}:{state:"impossible",aaKnown};
+}
+// Ausgleich im schriftlichen Teil: genau ein Bereich unter 50, die anderen tragen ihn
+// Schriftlich darf nur EIN Bereich unter 50 liegen und ausgeglichen werden; weitere müssen mündlich angehoben werden
+function ausgleich(v,base,mepUsed){
+  if(!KEYS.every(k=>isFinite(v[k])))return null;
+  const raised=mepUsed.map(k=>`${NAMES[k]} wurde durch die mündliche Ergänzungsprüfung von ${fmt(base[k])} auf ${fmt(v[k])} Punkte ${v[k]>base[k]?"angehoben":v[k]<base[k]?"gesenkt":"gebracht"}.`).join(" ");
+  const pre=raised?raised+" ":"",low=KEYS.filter(k=>v[k]<50),schr=schrOf(v);
+  if(!low.length)return raised?{ok:true,head:"Mündliche Ergänzungsprüfung",text:raised+" Damit liegen alle schriftlichen Bereiche bei 50 oder mehr – kein Ausgleich nötig."}:null;
+  if(low.length>1)return {ok:false,head:"Zu viele Bereiche unter 50",text:`${pre}${low.map(k=>`${NAMES[k]} (${fmt(v[k])})`).join(", ").replace(/, ([^,]*)$/," und $1")} liegen unter 50. Schriftlich ausgeglichen werden darf nur ein Bereich – jeder weitere muss über eine mündliche Ergänzungsprüfung auf mindestens 50 kommen.`};
+  const k=low[0];
+  if(v[k]<30)return {ok:false,head:"Kein Ausgleich möglich",text:`${pre}${NAMES[k]} hat nur ${fmt(v[k])} Punkte (ungenügend). Unter 30 Punkten darf nicht ausgeglichen werden.`};
+  if(schr<50)return {ok:false,head:"Ausgleich reicht nicht",text:`${pre}${NAMES[k]} hat ${fmt(v[k])} Punkte (mangelhaft). Alle drei schriftlichen Bereiche zusammen ergeben nur ${fmt(schr)} statt mindestens 50 Punkte.`};
+  return {ok:true,head:"Ausgleich im schriftlichen Teil",text:`${pre}${NAMES[k]} hat ${fmt(v[k])} Punkte (mangelhaft) und ist damit der einzige Bereich, der ausgeglichen wird. ${KEYS.filter(x=>x!==k).map(x=>`${NAMES[x]} (${fmt(v[x])})`).join(" und ")} sind mindestens ausreichend, alle drei zusammen ergeben ${fmt(schr)} Punkte.`};
+}
+function barRow(label,val,mark){
+  const c=val<30?"b":val<50?"w":"";
+  return `<div class="bar"><b>${label}</b><div class="track"><div class="fill ${c}" style="width:${isFinite(val)?val:0}%"></div><div class="tick" style="left:30%"></div><div class="tick" style="left:50%"></div></div><span class="v">${fmt(val)}${mark?"*":""}</span></div>`;
+}
+function setVerdict(cls,text,miniP){const vd=$("verdict");vd.className="verdict "+cls;vd.textContent=text;$("miniP").textContent=miniP;$("miniV").textContent=text;$("miniV").style.color=cls==="ok"?"var(--ok)":cls==="no"?"var(--bad)":"var(--coT)"}
+let summary="";
+function update(){
+  RND=$("rnd").checked;
+  let t1=num("t1");
+  if(t1mode==="parts"){const p=num("t1p"),t=num("t1t");t1=isFinite(p)&&isFinite(t)?R(.5*p+.5*t):NaN;
+    $("t1calc").textContent=isFinite(t1)?`Teil 1 = (${fmt(p)} + ${fmt(t)}) ÷ 2 = ${fmt(t1)} Punkte`:"Punkte bzw. Prozent 0–100 eintragen."}
+  const base={t1,aa:num("aa"),se:num("se"),fsa:num("fsa"),wiso:num("wiso")};
+  const v={...base},mepUsed=[],msgs=[],warns=[];
+  for(const k of KEYS){
+    const mp=num("m_"+k);if(isNaN(mp))continue;
+    if(isNaN(base[k]))msgs.push(`${NAMES[k]}: erst die schriftlichen Punkte eintragen.`);
+    else if(base[k]>=50)msgs.push(`${NAMES[k]}: nicht möglich, schriftlich schon ${fmt(base[k])} Punkte.`);
+    else{v[k]=mepVal(base[k],mp);mepUsed.push(k);msgs.push(`${NAMES[k]} neu: (2 × ${fmt(base[k])} + ${fmt(mp)}) ÷ 3 = ${fmt(v[k])} Punkte`);
+      if(mp<base[k])warns.push(`${NAMES[k]} sinkt durch die mündliche Prüfung von ${fmt(base[k])} auf ${fmt(v[k])} Punkte, weil mündlich weniger erreicht wurde als schriftlich.`)}
+  }
+  $("mepMsg").textContent=msgs.join("\n");
+  const plan=mepPlan(base);
+  if(mepUsed.length&&plan.state==="pass")warns.push(`Du hast auch ohne Ergänzungsprüfung bestanden. Sie kann hier nicht den Ausschlag geben und wird normalerweise nicht durchgeführt.`);
+  if(mepUsed.length===3)warns.push(`Ergänzungsprüfungen in allen drei schriftlichen Bereichen: Ob die IHK das zulässt, ist nicht eindeutig geregelt – die Verordnung spricht nur von „einzelnen Prüfungsbereichen“. Vorher bei der IHK bzw. beim Prüfungsausschuss nachfragen.`);
+  if(plan.state==="ok"&&mepUsed.length>plan.n)warns.push(`${mepUsed.length} Ergänzungsprüfungen eingetragen, zum Bestehen nötig wäre${plan.n===1?" nur eine":" nur "+plan.n}. Ob die IHK mehr zulässt, als nötig sind, entscheidet der Prüfungsausschuss – frag bei deiner IHK nach.`);
+  const known=k=>isFinite(v[k]),others=["t1","se","fsa","wiso"].every(known);
+  const schr=schrOf(v),t2=R(.5*v.aa+.5*schr);
+  let ruleList;
+  if(others&&known("aa")){
+    const r=evaluate(v);ruleList=r.rules;
+    if(r.pass&&RND){RND=false;const ve={...base};mepUsed.forEach(k=>ve[k]=mepVal(base[k],num("m_"+k)));const re=evaluate(ve);RND=true;
+      if(!re.pass)warns.push(`Bestanden nur durch die Rundung. Ohne Rundung: schriftlich gesamt ${fmt(re.schr)}, Teil 2 ${fmt(re.t2)}, Gesamt ${fmt(re.ges)} Punkte – dann wäre die Prüfung nicht bestanden. Wie genau deine IHK rundet, vorher nachfragen.`)}
+    $("ges").innerHTML=`${fmt(r.ges)}<span> Punkte</span>`;$("note").textContent="Gesamtergebnis · Note "+grade(r.ges);
+    setVerdict(r.pass?"ok":"no",r.pass?"Bestanden":"Nicht bestanden",fmt(r.ges)+" Punkte");
+    summary=`Gesamt: ${fmt(r.ges)} Punkte (Note ${grade(r.ges)}) – ${r.pass?"bestanden":"nicht bestanden"}\nTeil 1: ${fmt(v.t1)}${t1mode==="parts"?` (Praxis ${fmt(num("t1p"))}, Theorie ${fmt(num("t1t"))})`:""} | Arbeitsauftrag: ${fmt(v.aa)} | SE: ${fmt(v.se)} | FSA: ${fmt(v.fsa)} | WiSo: ${fmt(v.wiso)}\nSchriftlich gesamt: ${fmt(r.schr)} | Teil 2: ${fmt(r.t2)}\n`+r.rules.map(x=>(x[1]?"✓ ":"✗ ")+x[0]).join("\n");
+  }else if(others){
+    const n=needAA(v);ruleList=[["Gesamtergebnis Teil 1 + 2 mindestens 50 Punkte",null],["Arbeitsauftrag mindestens 50 Punkte",null],...written(v)];
+    if(n===null){
+      $("ges").innerHTML=`–<span> Punkte</span>`;
+      $("note").textContent=written(v).every(r=>r[1])?"Auch mit 100 Punkten im Arbeitsauftrag reicht es nicht.":"Schriftlich nicht bestanden – der Arbeitsauftrag kann das nicht ausgleichen. Schau unten nach der mündlichen Ergänzungsprüfung.";
+      setVerdict("no","Nicht bestanden","Schriftlich fehlt");
+      summary="Schriftlicher Teil nicht bestanden.";
+    }else{
+      $("ges").innerHTML=`${fmt(n)}<span> Punkte</span>`;$("note").textContent="brauchst du mindestens im Arbeitsauftrag, um zu bestehen";
+      setVerdict("open","Noch offen",`Arbeitsauftrag: ab ${fmt(n)}`);
+      summary=`Noch offen: Im Arbeitsauftrag brauche ich mindestens ${fmt(n)} Punkte.\nTeil 1: ${fmt(v.t1)} | SE: ${fmt(v.se)} | FSA: ${fmt(v.fsa)} | WiSo: ${fmt(v.wiso)} | Schriftlich gesamt: ${fmt(schr)}`;
+    }
+  }else{
+    $("ges").innerHTML=`–<span> Punkte</span>`;$("note").textContent="Trag Teil 1 und die schriftlichen Punkte ein";
+    setVerdict("","Werte fehlen","–");ruleList=evaluate({t1:0,aa:0,se:0,fsa:0,wiso:0}).rules.map(x=>[x[0],null]);summary="";
+  }
+  $("bars").innerHTML=`<div class="scale"><span></span><div><i style="left:0;transform:none">0</i><i style="left:30%">30</i><i style="left:50%">50</i><i style="left:100%;transform:translateX(-100%)">100</i></div><span></span></div>`+
+    barRow("Teil 1",v.t1)+barRow("Arbeitsauftrag",v.aa)+'<div class="sep"></div>'+barRow("Systementwurf",v.se,mepUsed.includes("se"))+barRow("Funktions-/ Systemanalyse",v.fsa,mepUsed.includes("fsa"))+barRow("WiSo",v.wiso,mepUsed.includes("wiso"))+barRow("Schriftlich gesamt",schr)+'<div class="sep"></div>'+barRow("Teil 2",t2)+
+    (mepUsed.length?`<p class="hint">* mit mündlicher Ergänzungsprüfung</p>`:"");
+  const ag=ausgleich(v,base,mepUsed),agEl=$("ausgl");
+  agEl.hidden=!ag;
+  if(ag){agEl.className="ausgl"+(ag.ok?"":" no");agEl.innerHTML=`<b>${ag.head}</b>${ag.text}`;if(summary)summary+=`\n${ag.head}: ${ag.text}`}
+  const wEl=$("warn");wEl.hidden=!warns.length;wEl.innerHTML=warns.length?`<b>Achtung</b>${warns.join("<br>")}`:"";
+  if(summary&&warns.length)summary+="\nAchtung: "+warns.join(" ");
+  $("rules").innerHTML=ruleList.map(x=>`<li class="${x[1]===null?"pend":x[1]?"":"no"}">${x[0]}</li>`).join("");
+  // Hinweis Ergänzungsprüfung, auf Basis der Werte ohne mündliche Prüfung
+  let h="<h3>Mündliche Ergänzungsprüfung</h3>";
+  if(plan.state==="missing")h+="<p>Sobald Teil 1 und die schriftlichen Punkte drin sind, steht hier, ob sie dir helfen kann.</p>";
+  else if(plan.state==="pass")h+=plan.aaKnown?"<p>Nicht nötig – du hast auch ohne bestanden.</p>":"<p>Nicht nötig – schriftlich hast du bestanden.</p>";
+  else if(plan.state==="aa")h+="<p>Der Arbeitsauftrag liegt unter 50 Punkten. Das lässt sich mündlich nicht ausgleichen.</p>";
+  else if(plan.state==="none")h+="<p>Kein schriftlicher Bereich liegt unter 50 – eine Ergänzungsprüfung ist hier nicht möglich.</p>";
+  else if(plan.state==="impossible")h+="<p>Reicht auch mit 100 Punkten mündlich in allen Bereichen unter 50 nicht.</p>";
+  else{
+    const n=plan.n;
+    h+=`<p>${n===1?"Eine Ergänzungsprüfung reicht, wahlweise:":`Du brauchst Ergänzungsprüfungen in ${n} Bereichen:`}</p>`+plan.found.map(([s,m])=>`<p><b>${s.map(k=>NAMES[k]).join(" + ")}</b>: ${s.length>1?"je ":""}mindestens <b>${m} Punkte</b> mündlich</p>`).join("");
+    if(n>1)h+=`<p class="hint">Grund: Schriftlich darf nur ein Bereich unter 50 ausgeglichen werden. Bei mehreren Bereichen ist die gleiche Punktzahl je Bereich angenommen – trag echte Ergebnisse oben ein.</p>`;
+  }
+  if(["ok","impossible"].includes(plan.state))h+=`<p class="hint">Liegt die mündliche Leistung unter der schriftlichen, sinkt das Ergebnis.${plan.aaKnown?"":" Gerechnet für den schriftlichen Teil; im Arbeitsauftrag brauchst du danach trotzdem die oben genannte Punktzahl."}</p>`;
+  $("mepBox").innerHTML=h;
+  save();
+}
+function save(){}
+function load(o){IDS.forEach(i=>{if(o[i]!==undefined)$(i).value=o[i]});if(o.rnd!==undefined)$("rnd").checked=!!o.rnd;update()}
+document.querySelector("main").addEventListener("input",update);
+document.querySelector("main").addEventListener("change",update);
+$("demo").addEventListener("click",()=>{t1mode="parts";setT1("parts");load(DEMO)});
+$("t1m-parts").addEventListener("click",()=>setT1("parts"));
+$("t1m-total").addEventListener("click",()=>setT1("total"));
+$("clear").addEventListener("click",()=>{IDS.forEach(i=>$(i).value="");update()});
+$("copy").addEventListener("click",async()=>{
+  update();const b=$("copy");
+  if(!summary){b.textContent="Erst Werte eintragen"}else{try{await navigator.clipboard.writeText("Prüfungsrechner EBT von TrooperXY\n"+summary);b.textContent="Kopiert"}catch(e){b.textContent="Kopieren nicht möglich"}}
+  setTimeout(()=>b.textContent="Ergebnis kopieren",1800);
+});
+try{localStorage.removeItem("ihk-ebt-azubi");localStorage.removeItem("ihk-ebt-azubi2")}catch(e){}
+IDS.forEach(i=>$(i).value="");$("rnd").checked=true;setT1("parts");
+}
+</script>
+</body>
+</html>
