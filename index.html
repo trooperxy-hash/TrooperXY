@@ -38,6 +38,8 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 .segb[aria-pressed=true]{background:var(--co);border-color:var(--co);color:#fff}
 .btn{font:600 15px system-ui,"Segoe UI",sans-serif;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
 .btn:hover{border-color:var(--coT)}
+.err{font-size:14px;font-weight:600;color:var(--bad);margin:0 0 6px;text-align:right}
+input[aria-invalid=true]{border:2px solid var(--bad)}
 .hint{font-size:14px;color:var(--mute);margin:4px 0 0}
 .chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600}
 .chk input{width:22px;height:22px;accent-color:var(--co)}
@@ -162,7 +164,11 @@ const IDS=["t1","t1p","t1t","aa","se","fsa","wiso","m_se","m_fsa","m_wiso"];
 const DEMO={t1:"",t1p:"70",t1t:"58",aa:"",se:"52",fsa:"46",wiso:"70",m_se:"",m_fsa:"",m_wiso:""};
 const NAMES={se:"Systementwurf",fsa:"Funktions- und Systemanalyse",wiso:"Wirtschafts- und Sozialkunde"};
 const fmt=x=>isFinite(x)?x.toLocaleString("de-DE",{maximumFractionDigits:1}):"–";
-const num=id=>{const s=String($(id).value).trim().replace(",",".");if(s==="")return NaN;const n=+s;return isNaN(n)?NaN:Math.min(100,Math.max(0,n))};
+// Fehlermeldung zu einem Feld ("" = in Ordnung oder leer); Eingaben werden nie stillschweigend verändert
+const issue=id=>{const e=$(id),s=String(e.value).trim();if(e.validity.badInput)return "Bitte nur eine ganze Zahl von 0 bis 100 eingeben.";if(s==="")return "";const n=+s;
+  return !isFinite(n)?"Bitte nur eine ganze Zahl von 0 bis 100 eingeben.":n<0?"Weniger als 0 Punkte geht nicht.":n>100?"Mehr als 100 Punkte geht nicht.":!Number.isInteger(n)?"Bitte ganze Punkte ohne Komma eingeben.":""};
+const num=id=>{const s=String($(id).value).trim();return s===""||issue(id)?NaN:+s};
+IDS.forEach(i=>{const p=document.createElement("p");p.id="e_"+i;p.className="err";p.hidden=true;$(i).closest(".row").after(p);$(i).setAttribute("aria-describedby",p.id)});
 const grade=p=>p>=92?"1 · sehr gut":p>=81?"2 · gut":p>=67?"3 · befriedigend":p>=50?"4 · ausreichend":p>=30?"5 · mangelhaft":"6 · ungenügend";
 let RND=true,t1mode="parts";
 function setT1(m){t1mode=m;$("t1m-parts").setAttribute("aria-pressed",m==="parts");$("t1m-total").setAttribute("aria-pressed",m==="total");$("t1-parts").hidden=m!=="parts";$("t1-total").hidden=m!=="total";update()}
@@ -175,7 +181,7 @@ function evaluate(v){
   return {schr,t2,ges,rules,pass:rules.every(r=>r[1])};
 }
 // kleinste Punktzahl im Arbeitsauftrag, mit der alles bestanden ist (null = unmöglich)
-function needAA(v){if(!written(v).every(r=>r[1]))return null;const st=RND?10:1;for(let i=500;i<=1000;i+=st){if(evaluate({...v,aa:i/10}).pass)return i/10}return null}
+function needAA(v){if(!written(v).every(r=>r[1]))return null;for(let i=50;i<=100;i++){if(evaluate({...v,aa:i}).pass)return i}return null}
 const mepVal=(s,m)=>R((2*s+m)/3);
 // Plan für die Ergänzungsprüfung auf Basis der Werte ohne mündliche Prüfung
 function mepPlan(base){
@@ -213,6 +219,8 @@ function setVerdict(cls,text,miniP){const vd=$("verdict");vd.className="verdict 
 let summary="";
 function update(){
   RND=$("rnd").checked;
+  const unused=t1mode==="parts"?["t1"]:["t1p","t1t"];
+  const errs=IDS.filter(i=>{const m=unused.includes(i)?"":issue(i),p=$("e_"+i);p.textContent=m;p.hidden=!m;$(i).setAttribute("aria-invalid",m?"true":"false");return m});
   let t1=num("t1");
   if(t1mode==="parts"){const p=num("t1p"),t=num("t1t");t1=isFinite(p)&&isFinite(t)?R(.5*p+.5*t):NaN;
     $("t1calc").textContent=isFinite(t1)?`Teil 1 = (${fmt(p)} + ${fmt(t)}) ÷ 2 = ${fmt(t1)} Punkte`:"Punkte bzw. Prozent 0–100 eintragen."}
@@ -226,14 +234,18 @@ function update(){
       if(mp<base[k])warns.push(`${NAMES[k]} sinkt durch die mündliche Prüfung von ${fmt(base[k])} auf ${fmt(v[k])} Punkte, weil mündlich weniger erreicht wurde als schriftlich.`)}
   }
   $("mepMsg").textContent=msgs.join("\n");
-  const plan=mepPlan(base);
+  const plan=errs.length?{state:"invalid"}:mepPlan(base);
   if(mepUsed.length&&plan.state==="pass")warns.push(`Du hast auch ohne Ergänzungsprüfung bestanden. Sie kann hier nicht den Ausschlag geben und wird normalerweise nicht durchgeführt.`);
   if(mepUsed.length===3)warns.push(`Ergänzungsprüfungen in allen drei schriftlichen Bereichen: Ob die IHK das zulässt, ist nicht eindeutig geregelt – die Verordnung spricht nur von „einzelnen Prüfungsbereichen“. Vorher bei der IHK bzw. beim Prüfungsausschuss nachfragen.`);
   if(plan.state==="ok"&&mepUsed.length>plan.n)warns.push(`${mepUsed.length} Ergänzungsprüfungen eingetragen, zum Bestehen nötig wäre${plan.n===1?" nur eine":" nur "+plan.n}. Ob die IHK mehr zulässt, als nötig sind, entscheidet der Prüfungsausschuss – frag bei deiner IHK nach.`);
   const known=k=>isFinite(v[k]),others=["t1","se","fsa","wiso"].every(known);
   const schr=schrOf(v),t2=R(.5*v.aa+.5*schr);
   let ruleList;
-  if(others&&known("aa")){
+  if(errs.length){
+    warns.length=0;summary="";
+    $("ges").innerHTML=`–<span> Punkte</span>`;$("note").textContent=errs.length===1?"Ein Feld ist ungültig. Korrigiere die rot markierte Eingabe.":`${errs.length} Felder sind ungültig. Korrigiere die rot markierten Eingaben.`;
+    setVerdict("no","Eingabe prüfen","–");ruleList=evaluate({t1:0,aa:0,se:0,fsa:0,wiso:0}).rules.map(x=>[x[0],null]);
+  }else if(others&&known("aa")){
     const r=evaluate(v);ruleList=r.rules;
     if(r.pass&&RND){RND=false;const ve={...base};mepUsed.forEach(k=>ve[k]=mepVal(base[k],num("m_"+k)));const re=evaluate(ve);RND=true;
       if(!re.pass)warns.push(`Bestanden nur durch die Rundung. Ohne Rundung: schriftlich gesamt ${fmt(re.schr)}, Teil 2 ${fmt(re.t2)}, Gesamt ${fmt(re.ges)} Punkte – dann wäre die Prüfung nicht bestanden. Wie genau deine IHK rundet, vorher nachfragen.`)}
@@ -259,7 +271,7 @@ function update(){
   $("bars").innerHTML=`<div class="scale"><span></span><div><i style="left:0;transform:none">0</i><i style="left:30%">30</i><i style="left:50%">50</i><i style="left:100%;transform:translateX(-100%)">100</i></div><span></span></div>`+
     barRow("Teil 1",v.t1)+barRow("Arbeitsauftrag",v.aa)+'<div class="sep"></div>'+barRow("Systementwurf",v.se,mepUsed.includes("se"))+barRow("Funktions-/ Systemanalyse",v.fsa,mepUsed.includes("fsa"))+barRow("WiSo",v.wiso,mepUsed.includes("wiso"))+barRow("Schriftlich gesamt",schr)+'<div class="sep"></div>'+barRow("Teil 2",t2)+
     (mepUsed.length?`<p class="hint">* mit mündlicher Ergänzungsprüfung</p>`:"");
-  const ag=ausgleich(v,base,mepUsed),agEl=$("ausgl");
+  const ag=errs.length?null:ausgleich(v,base,mepUsed),agEl=$("ausgl");
   agEl.hidden=!ag;
   if(ag){agEl.className="ausgl"+(ag.ok?"":" no");agEl.innerHTML=`<b>${ag.head}</b>${ag.text}`;if(summary)summary+=`\n${ag.head}: ${ag.text}`}
   const wEl=$("warn");wEl.hidden=!warns.length;wEl.innerHTML=warns.length?`<b>Achtung</b>${warns.join("<br>")}`:"";
@@ -267,7 +279,8 @@ function update(){
   $("rules").innerHTML=ruleList.map(x=>`<li class="${x[1]===null?"pend":x[1]?"":"no"}">${x[0]}</li>`).join("");
   // Hinweis Ergänzungsprüfung, auf Basis der Werte ohne mündliche Prüfung
   let h="<h3>Mündliche Ergänzungsprüfung</h3>";
-  if(plan.state==="missing")h+="<p>Sobald Teil 1 und die schriftlichen Punkte drin sind, steht hier, ob sie dir helfen kann.</p>";
+  if(plan.state==="invalid")h+="<p>Korrigiere zuerst die rot markierten Eingaben.</p>";
+  else if(plan.state==="missing")h+="<p>Sobald Teil 1 und die schriftlichen Punkte drin sind, steht hier, ob sie dir helfen kann.</p>";
   else if(plan.state==="pass")h+=plan.aaKnown?"<p>Nicht nötig – du hast auch ohne bestanden.</p>":"<p>Nicht nötig – schriftlich hast du bestanden.</p>";
   else if(plan.state==="aa")h+="<p>Der Arbeitsauftrag liegt unter 50 Punkten. Das lässt sich mündlich nicht ausgleichen.</p>";
   else if(plan.state==="none")h+="<p>Kein schriftlicher Bereich liegt unter 50 – eine Ergänzungsprüfung ist hier nicht möglich.</p>";
@@ -291,7 +304,7 @@ $("t1m-total").addEventListener("click",()=>setT1("total"));
 $("clear").addEventListener("click",()=>{IDS.forEach(i=>$(i).value="");update()});
 $("copy").addEventListener("click",async()=>{
   update();const b=$("copy");
-  if(!summary){b.textContent="Erst Werte eintragen"}else{try{await navigator.clipboard.writeText("Prüfungsrechner EBT von TrooperXY\n"+summary);b.textContent="Kopiert"}catch(e){b.textContent="Kopieren nicht möglich"}}
+  if(!summary){b.textContent=document.querySelector("[aria-invalid=true]")?"Erst Eingaben korrigieren":"Erst Werte eintragen"}else{try{await navigator.clipboard.writeText("Prüfungsrechner EBT von TrooperXY\n"+summary);b.textContent="Kopiert"}catch(e){b.textContent="Kopieren nicht möglich"}}
   setTimeout(()=>b.textContent="Ergebnis kopieren",1800);
 });
 try{localStorage.removeItem("ihk-ebt-azubi");localStorage.removeItem("ihk-ebt-azubi2")}catch(e){}
